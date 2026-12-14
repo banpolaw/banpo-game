@@ -1,0 +1,1 @@
+{"name": "아이러브 반포", "short_name": "아이러브 반포", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#f6dcbc", "theme_color": "#f6dcbc", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]}
