@@ -14,7 +14,7 @@ const q=new URLSearchParams(location.search);const visit=q.get('visit');
 
 function showLogin(msg){$('load').classList.add('hide');const L=$('login');L.classList.remove('hide');$('lmsg').textContent=msg||''}
 $('lbtn').onclick=async()=>{$('lmsg').textContent='로그인 창을 여는 중…';const pv=new GoogleAuthProvider();pv.setCustomParameters({prompt:'select_account'});
- try{await signInWithPopup(auth,pv)}catch(e){if(String(e.code).includes('popup')){await signInWithRedirect(auth,pv)}else $('lmsg').textContent='로그인이 안 됐어요: '+(e.code||e.message)}};
+ try{await signInWithPopup(auth,pv)}catch(e){const c=String(e.code||'');$('lmsg').textContent=c.includes('popup-blocked')?'로그인 창이 막혔어요. 브라우저에서 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.':c.includes('popup-closed')||c.includes('cancelled')?'로그인 창이 닫혔어요. 다시 눌러 주세요.':'로그인이 안 됐어요: '+(e.code||e.message)}};
 $('lout').onclick=()=>signOut(auth);
 getRedirectResult(auth).catch(()=>{});
 
