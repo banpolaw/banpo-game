@@ -4,6 +4,7 @@ import {DOCS,DOC_CAT_LIST,BASES,ITEMS,ITEM_LIST,THEME,RAR,CATS,registerBase} fro
 import {makeDaiso} from './daiso.js';
 import {makeTown} from './town.js';
 import {STORY,DAILY,QUIZ} from './quest.js';
+import {makeWard,lookOf} from './wardrobe.js';
 const DAISO=makeDaiso(THREE,(c,o)=>M(c,o),(...a)=>labelTex(...a));DAISO.L.forEach(registerBase);ITEM_LIST.forEach(i=>i.price*=1000);
 import {makeGen,NEEDS} from './gen.js';
 const $=id=>document.getElementById(id);
@@ -41,7 +42,7 @@ function perfPanel(){const p=SHOW&&SHOW.perf;panel(`${PLAYER.name} 변호사 수
  b.insertAdjacentHTML('beforeend',`<div class="big">${won(p.fee)}</div><div class="note" style="text-align:center">누적 실적 · 총 ${p.n}건<br>이번 달 <b>${won(cur.sum)}</b>${p.today===today()?` · 오늘 <b>${won(p.todaySum)}</b>`:''}<br>📞 전화 ${sumK('phone')} · 🤝 방문 ${sumK('visit')} · ✍️ 수임 ${sumK('contract')}${sumK('etc')?' · 💰 기타 '+sumK('etc'):''}</div>`);
  const ms=Object.keys(p.months).sort().reverse().slice(0,12);const mx=Math.max(1,...ms.map(m=>p.months[m].sum));ms.forEach(m=>{const o=p.months[m];const r=row(b,null,`${m.replace('-','년 ')}월 · ${won(o.sum)}`,`전화 ${o.phone||0} · 방문 ${o.visit||0} · 수임 ${o.contract||0}${o.etc?' · 기타 '+o.etc:''}`);const bar=document.createElement('div');bar.className='bar';bar.innerHTML=`<i style="width:${o.sum/mx*100}%"></i>`;r.querySelector('.g').appendChild(bar)});
  b.insertAdjacentHTML('beforeend','<div class="note"><small>의뢰인 메모는 공개되지 않아요. 합계와 건수만 보여요.</small></div>')}}])}
-let showT=null;function pushShowcase(){if(VISIT||!dbReady)return;clearTimeout(showT);showT=setTimeout(async()=>{try{await DB.doc('showcase/'+UIDc).set({json:JSON.stringify({items:S.items,walls:S.walls,N:S.N,lv:S.lv,tro:S.tro||0,served:S.served,dex:seenCount(),perf:perfSummary(),t:Date.now()}),t:Date.now()})}catch(e){}},4000)}
+let showT=null;function pushShowcase(){if(VISIT||!dbReady)return;clearTimeout(showT);showT=setTimeout(async()=>{try{await DB.doc('showcase/'+UIDc).set({json:JSON.stringify({items:S.items,walls:S.walls,N:S.N,lv:S.lv,tro:S.tro||0,served:S.served,dex:seenCount(),perf:perfSummary(),look:S.ward?S.ward.look:{},t:Date.now()}),t:Date.now()})}catch(e){}},4000)}
 async function storeLoad(){if(!DB)return null;try{let snap=null;for(let k=0;k<3;k++){snap=await Promise.race([DB.doc(stP()).get(),sleep(10000).then(()=>null)]);if(!snap)return null;if(snap.exists||!(snap.metadata&&snap.metadata.fromCache))break;await sleep(1500)}
  const q=await Promise.race([DB.collection(lgP()).get(),sleep(10000).then(()=>null)]);if(!q)return null;const led=q.docs.map(d=>({...d.data()})).sort((a,b)=>a.t-b.t);
  dbReady=true;return{state:snap.exists?JSON.parse(snap.data().json):null,ledger:led}}catch(e){return null}}
@@ -131,7 +132,7 @@ const faceRot=f=>({e:R90,w:-R90,s:0,n:Math.PI})[f];
 function rotFor(it){if(IK(it).kind==='seat'){const s=seats().find(s=>s.t===it);if(s)return faceRot(s.face)}return(it.r||0)*R90}
 function rebuildItems(){for(const[,o]of objs){scene.remove(o);freeObj(o)}objs.clear();S.items.forEach(addObj);refreshSeats();collectAnims()}
 const INTERN=[{suit:'#c8a86a',hair:'#3a2a22',pants:'#5a4a3a',tie:'#5a9a6a'},{suit:'#7a9ad8',hair:'#6b3f26',pants:'#3a4a6a',bob:1},{suit:'#e8a0b4',hair:'#2a2433',pants:'#4a3a4a',long:1},{suit:'#6ab08a',hair:'#8a5a3a',pants:'#2a3a2a',tie:'#ffd84a'}];
-function deskLook(it){const n=S.items.filter(t=>IK(t).kind==='desk').indexOf(it);const me=PLAYER.id==='kyw'?LOOK.kyw:LOOK.ljh,you=PLAYER.id==='kyw'?LOOK.ljh:LOOK.kyw;return n===0?me:n===1?you:INTERN[(n-2)%4]}
+function deskLook(it){const n=S.items.filter(t=>IK(t).kind==='desk').indexOf(it);const me=charLook(PLAYER.id),you=charLook(PLAYER.id==='kyw'?'ljh':'kyw');return n===0?me:n===1?you:INTERN[(n-2)%4]}
 function addObj(it){const o=buildItem(it.k);const[x,z]=tileC(it.i,it.j);o.position.set(x,0,z);o.rotation.y=rotFor(it);o.traverse(m=>{if(m.isMesh)m.userData.item=it});scene.add(o);objs.set(it.id,o);
  if(IK(it).kind==='desk'){const c=chibi(deskLook(it));c.position.set(0,.1,.3);c.rotation.y=Math.PI;o.add(c);o.userData.worker=c}
  if(IK(it).kind==='counter'){const tray=new THREE.Group();tray.name='tray';tray.position.y=.76;o.add(tray)}return o}
@@ -153,25 +154,30 @@ function bfs(si,sj,ti,tj,adj){const N=S.N,prev=new Map(),k=(i,j)=>i*N+j;prev.set
 /* ================= 인형 ================= */
 const TOON={};const TM=c=>{if(!TOON[c]){TOON[c]=new THREE.MeshStandardMaterial({color:c,roughness:.75});TOON[c].userData.shared=1}return TOON[c]};
 const LOOK={ljh:{suit:'#3a5694',hair:'#2a2433',tie:'#27aef0',glasses:1,pants:'#26396a'},kyw:{suit:'#3a3a46',hair:'#16161c',long:1,pants:'#26262f',tie:'#ffffff'},kyh:{suit:'#6e7886',hair:'#4a3c30',tie:'#c84040',pants:'#4e5664'},shs:{suit:'#e8c49a',hair:'#6b3f26',bob:1,pants:'#6a5a4a'}};
-function chibi(o){const g=new THREE.Group();const body=new THREE.Group();g.add(body);const add=(par,geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;par.add(m);return m};
- const skin=TM(o.skin||'#ffd9be'),suit=TM(o.suit),dark=TM('#2a2a30'),hair=TM(o.hair),white=TM('#ffffff'),pants=TM(o.pants||o.suit);
+let WARD=null;
+function chibi(o0){if(!WARD)WARD=makeWard(THREE,TM);const W=WARD,o=lookOf(o0);const g=new THREE.Group();const body=new THREE.Group();g.add(body);const add=(par,geo,mat,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;par.add(m);return m};
+ const OF=o.out&&W.BY[o.out],raw=o.outRaw||{};const skin=TM(o.skin||raw.skin||'#ffd9be'),dark=TM('#2a2a30'),white=TM('#ffffff');
+ const top=OF?W.outfitMat(OF,'top'):TM(raw.suit||'#888'),sleeve=OF?W.outfitMat(OF,'sleeve'):top,pants=OF?W.outfitMat(OF,'pants'):TM(raw.pants||raw.suit||'#555');
  const legs=[];[-1,1].forEach(s=>{const lg=new THREE.Group();lg.position.set(s*.045,.13,0);add(lg,new THREE.CapsuleGeometry(.036,.07,4,8),pants,0,-.06,0);add(lg,new THREE.SphereGeometry(.046,12,8),dark,0,-.115,.018,1,.6,1.35);g.add(lg);legs.push(lg)});
- add(body,new THREE.CapsuleGeometry(.1,.1,6,14),suit,0,.25,0,1,1,.82);
- add(body,new THREE.BoxGeometry(.065,.09,.01),white,0,.3,.08);if(o.tie)add(body,new THREE.BoxGeometry(.022,.085,.012),TM(o.tie),0,.285,.088);
- const arms=[];[-1,1].forEach(s=>{const a=new THREE.Group();a.position.set(s*.115,.31,0);add(a,new THREE.CapsuleGeometry(.03,.09,4,8),suit,0,-.06,0);add(a,new THREE.SphereGeometry(.031,10,8),skin,0,-.13,0);a.rotation.z=s*.12;body.add(a);arms.push(a)});
+ add(body,new THREE.CapsuleGeometry(.1,.1,6,14),top,0,.25,0,1,1,.82);
+ if(OF){OF.extra&&OF.extra(body)}else{add(body,new THREE.BoxGeometry(.065,.09,.01),white,0,.3,.08);if(raw.tie)add(body,new THREE.BoxGeometry(.022,.085,.012),TM(raw.tie),0,.285,.088)}
+ const arms=[];[-1,1].forEach(s=>{const a=new THREE.Group();a.position.set(s*.115,.31,0);add(a,new THREE.CapsuleGeometry(.03,.09,4,8),sleeve,0,-.06,0);add(a,new THREE.SphereGeometry(.031,10,8),skin,0,-.13,0);a.rotation.z=s*.12;body.add(a);arms.push(a)});
  const head=new THREE.Group();head.position.y=.5;body.add(head);
  add(head,new THREE.SphereGeometry(.15,24,18),skin,0,0,0);
- add(head,new THREE.SphereGeometry(.157,24,18,0,Math.PI*2,0,Math.PI*.56),hair,0,.006,-.01).rotation.x=-.38;
- add(head,new THREE.SphereGeometry(.153,24,8,Math.PI*1.12,Math.PI*.76,0,Math.PI*.3),hair,0,.012,.008);
- if(o.long)add(head,new THREE.CapsuleGeometry(.13,.2,6,12),hair,0,-.13,-.06,1.06,1,.6);
- if(o.bob)add(head,new THREE.CapsuleGeometry(.14,.06,6,12),hair,0,-.06,-.04,1.08,1,.8);
+ const hcol=o.hc&&W.BY[o.hc]?W.BY[o.hc].col:(o.hcRaw||'#2a2433');const hs=(W.BY[o.hs]||W.BY.h_short).k;W.HAIR[hs](head,i=>W.hairMat(hcol,i));
  [-1,1].forEach(s=>{add(head,new THREE.SphereGeometry(.022,12,10),dark,s*.055,-.012,.135,1,1.3,.5);add(head,new THREE.SphereGeometry(.008,8,6),white,s*.055+.007,.002,.148);add(head,new THREE.SphereGeometry(.02,10,8),TM('#ff9aa8'),s*.09,-.055,.118,1,.6,.4)});
  const mouth=add(head,new THREE.TorusGeometry(.012,.003,6,12,Math.PI),dark,0,-.075,.14);mouth.rotation.z=Math.PI;
- if(o.glasses){const gm=TM('#3a3a48');[-1,1].forEach(s=>add(head,new THREE.TorusGeometry(.034,.006,8,20),gm,s*.055,-.01,.142));add(head,new THREE.BoxGeometry(.04,.007,.007),gm,0,-.005,.148)}
- if(o.crown){const cm=new THREE.MeshStandardMaterial({color:'#f2c43a',metalness:.7,roughness:.3,emissive:'#a07010',emissiveIntensity:.3});add(head,new THREE.CylinderGeometry(.07,.08,.06,5,1,true),cm,0,.17,0);}
- if(o.cap)add(head,new THREE.SphereGeometry(.158,20,10,0,Math.PI*2,0,Math.PI*.4),TM(o.cap),0,.02,0);
+ if(o.gl&&W.BY[o.gl])W.GL[W.BY[o.gl].k](head);
+ if(o.hat&&W.BY[o.hat])W.HAT[W.BY[o.hat].k](head);
+ if(o.crown&&!o.hat)W.HAT.crown(head);
+ if(o.cap&&!o.hat)add(head,new THREE.SphereGeometry(.158,20,10,0,Math.PI*2,0,Math.PI*.4),TM(o.cap),0,.02,0);
  const carry=new THREE.Group();carry.position.set(0,.27,.13);carry.visible=false;body.add(carry);
  g.scale.setScalar(1.22);g.userData={legs,arms,body,carry,head};return g}
+/* ===== 옷장 ===== */
+const CHARS={ljh:'이재현 변호사',kyw:'김윤환 변호사',kyh:'김용환 실장',shs:'신현수 주임'};
+const DEFLOOK={ljh:{hs:'h_short',hc:'c_black',out:'o_suit_navy',gl:'g_round',hat:null},kyw:{hs:'h_long',hc:'c_black',out:'o_suit_black',gl:null,hat:null},kyh:{hs:'h_short',hc:'c_dark',out:'o_suit_grey',gl:null,hat:null},shs:{hs:'h_bob',hc:'c_brown',out:'o_office_beige',gl:null,hat:null}};
+function ensureWard(){if(!WARD)WARD=makeWard(THREE,TM);S.ward=S.ward||{own:{},look:{}};const own=S.ward.own;WARD.ALL.forEach(x=>{if(!x.price)own[x.id]=1});Object.values(DEFLOOK).forEach(l=>Object.values(l).forEach(v=>{if(v)own[v]=1}))}
+function charLook(cid){const l=(S.ward&&S.ward.look&&S.ward.look[cid])||DEFLOOK[cid]||DEFLOOK.ljh;return{ward:1,...DEFLOOK[cid],...l}}
 function animChibi(c,t,mode){const u=c.userData;if(mode==='walk'){const s=Math.sin(t*12);u.legs[0].rotation.x=s*.7;u.legs[1].rotation.x=-s*.7;u.arms[0].rotation.x=-s*.6;u.arms[1].rotation.x=s*.6;u.body.position.y=Math.abs(Math.cos(t*12))*.02}
  else if(mode==='sit'){u.legs[0].rotation.x=u.legs[1].rotation.x=-1.4;u.arms[0].rotation.x=u.arms[1].rotation.x=-.5;u.body.position.y=0}
  else if(mode==='type'){u.legs[0].rotation.x=u.legs[1].rotation.x=-1.4;u.arms[0].rotation.x=-1.1+Math.sin(t*16)*.15;u.arms[1].rotation.x=-1.1-Math.sin(t*16)*.15;u.body.position.y=0;u.head.rotation.x=.1}
@@ -186,7 +192,7 @@ const counterT=()=>S.items.find(t=>IK(t).kind==='counter');
 function mkPerson(o){const c=o.mesh||chibi(o.look);scene.add(c);return{...o,mesh:c}}
 function initStaff(){people.filter(p=>p.role==='staff').forEach(p=>scene.remove(p.mesh));people=people.filter(p=>p.role!=='staff');const c=counterT();
  const cand=[[c.i,c.j+1],[c.i-1,c.j+1],[c.i-1,c.j],[c.i+1,c.j+1],[c.i,c.j+2],[2,2],[3,2],[2,1]].filter(([a,b])=>!blockedTile(a,b));
- STAFF.forEach((s,n)=>{const pos=cand[n]||DOOR();people.push(mkPerson({role:'staff',...s,fi:pos[0],fj:pos[1],path:[],st:'idle',home:pos}))})}
+ STAFF.forEach((s,n)=>{const pos=cand[n]||DOOR();people.push(mkPerson({role:'staff',...s,look:charLook(s.id),fi:pos[0],fj:pos[1],path:[],st:'idle',home:pos}))})}
 function walkTo(p,ti,tj,adj){const path=bfs(Math.round(p.fi),Math.round(p.fj),ti,tj,adj);if(!path)return false;p.path=path.slice(1);return true}
 const CLOOK=()=>({suit:pick(['#e07a5a','#5a9a6a','#6aa8d8','#c8a86a','#f2a0b4','#f0d070','#9a7ad0','#7a8a9a','#ffffff','#ff9a3a','#4ac0c0']),hair:pick(['#2a2433','#5a3a22','#8a5a3a','#1e1e24','#c8884a','#6a6a6a','#d8b070','#e8e8e8']),pants:pick(['#3a4a6a','#4a3a2a','#2a2a30','#6a5a8a']),long:Math.random()<.4,bob:Math.random()<.2,glasses:Math.random()<.2,cap:Math.random()<.12?pick(['#e05050','#3a5694','#ffd84a']):null});
 const unlockedDocs=()=>DOCS.filter(d=>d.lv<=S.lv);
@@ -302,7 +308,7 @@ const RT=new THREE.WebGLRenderTarget(128,128,{samples:4});RT.texture.colorSpace=
 function freeObj(o){o.traverse(m=>{if(!m.isMesh)return;if(!m.geometry.userData.shared)m.geometry.dispose();(Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{if(x&&!x.userData.shared){if(x.map)x.map.dispose();x.dispose()}})})}
 const thumbS=new THREE.Scene();thumbS.add(new THREE.HemisphereLight('#fff','#c9a27a',2));const tl=new THREE.DirectionalLight('#fff',1.6);tl.position.set(3,5,4);thumbS.add(tl);
 const thumbC=new THREE.OrthographicCamera(-.6,.6,.6,-.6,.1,50);const THUMB={},TQ=[];let tBusy=false;
-function thumbNow(k){if(THUMB[k])return THUMB[k];const o=buildItem(k);if(k.startsWith('desk')&&ITEMS[k].kind==='desk'){const c=chibi(PLAYER.id==='kyw'?LOOK.kyw:LOOK.ljh);c.position.set(0,.1,.3);c.rotation.y=Math.PI;o.add(c)}
+function thumbNow(k){if(THUMB[k])return THUMB[k];const o=buildItem(k);if(k.startsWith('desk')&&ITEMS[k].kind==='desk'){const c=chibi(charLook(PLAYER.id));c.position.set(0,.1,.3);c.rotation.y=Math.PI;o.add(c)}
  thumbS.add(o);const b=new THREE.Box3().setFromObject(o),c=b.getCenter(new THREE.Vector3()),sz=b.getSize(new THREE.Vector3());const s=Math.max(sz.x,sz.y,sz.z,.2)*.62;thumbC.left=-s;thumbC.right=s;thumbC.top=s;thumbC.bottom=-s;thumbC.updateProjectionMatrix();thumbC.position.copy(c).add(ITEMS[k].wall?new THREE.Vector3(2,1.5,6):new THREE.Vector3(5,4,5));thumbC.lookAt(c);const prev=rd.getRenderTarget();rd.setRenderTarget(RT);rd.setClearColor(0x000000,0);rd.clear();rd.render(thumbS,thumbC);rd.readRenderTargetPixels(RT,0,0,128,128,RTbuf);rd.setRenderTarget(prev);thumbS.remove(o);freeObj(o);
  const id=tcx.createImageData(128,128);for(let y=0;y<128;y++)id.data.set(RTbuf.subarray((127-y)*512,(128-y)*512),y*512);tcx.putImageData(id,0,0);return THUMB[k]=tcv.toDataURL()}
 function thumbAsync(k,img){if(THUMB[k]){img.src=THUMB[k];return}TQ.push([k,img]);pumpThumbs()}
@@ -333,9 +339,9 @@ function itemCard(it,onBuy){const c=document.createElement('div');const lock=it.
  const cnt=S.inv[it.key]||0;const kd=it.kind;const full=kd==='desk'&&S.items.filter(t=>IK(t).kind==='desk').length>=MAXDESK;
  c.insertAdjacentHTML('beforeend',`<b>${hidden&&!isT?'???':it.n}</b><small>${isT?(have?`♥${it.mood} · 받은 트로피`:'누적 실적 달성 시'):hidden?'깜짝 상자에서만':lock?`Lv.${it.lv}에 열려요`:`♥${it.mood} · ${it.box?'상자 전용':won(it.price)}`}${cnt?` · 창고 ${cnt}`:''}</small>${it.rar?`<i class="rt">${RAR[it.rar].n}</i>`:''}${have?'':'<i class="nw">NEW</i>'}`);
  if(!lock&&!hidden){c.onclick=()=>onBuy(it,full)}return c}
-function decoPanel(start){const tabs=[...CATS.map(c=>({n:c,id:c})),{n:'깜짝 상자',id:'box'},{n:'창고',id:'inv'},{n:'도감',id:'dex'}];
+function decoPanel(start){const tabs=[...CATS.map(c=>({n:c,id:c})),{n:'깜짝 상자',id:'box'},{n:'창고',id:'inv'},{n:'도감',id:'dex'},{n:'🏢 확장',id:'grow'}];
  panel('꾸미기 상점',tabs.map(tb=>({n:tb.n,r:b=>{
-  if(tb.id==='box')return boxTab(b);if(tb.id==='inv')return invTab(b);if(tb.id==='dex')return dexTab(b);
+  if(tb.id==='grow')return growTab(b);if(tb.id==='box')return boxTab(b);if(tb.id==='inv')return invTab(b);if(tb.id==='dex')return dexTab(b);
   if(tb.id==='상담')b.insertAdjacentHTML('beforeend',`<div class="note">의자·소파를 테이블 바로 옆 칸에 두면 상담석이 돼요. 상담석이 많을수록, 분위기(♥)가 높을수록 의뢰인이 자주 오고 수임료도 올라요.</div>`);
   if(tb.id==='귀여움'||tb.id==='신기함')b.insertAdjacentHTML('beforeend',`<div class="note">놓은 뒤에 눌러 보세요. 동물은 울고, 신기한 물건은 저마다 쓸모가 있어요. (커피머신은 직원 속도↑, 음악은 의뢰인 인내심↑, 타임머신은 서면 시간 단축…)</div>`);
   const g=document.createElement('div');g.className='grid';ITEM_LIST.filter(it=>it.cat===tb.id&&(!it.b.nosell||it.cat==='트로피')).sort((a,c)=>(a.lv>S.lv)-(c.lv>S.lv)||a.b.lv-c.b.lv||a.rar-c.rar).forEach(it=>g.appendChild(itemCard(it,(it,full)=>{if(it.cat==='트로피'){if(S.inv[it.key]){closePanel();startPlace(it.key,null,true)}else toast(S.seen[it.key]?'이미 사무소에 놓여 있어요':`${it.n.replace(' 트로피','')} 누적 실적을 달성하면 받아요`);return}if(it.box){if(S.inv[it.key]){closePanel();startPlace(it.key,null,true)}else toast('깜짝 상자에서 나와요');return}if(full){toast(`작업대는 ${MAXDESK}개까지예요`);return}if(S.inv[it.key]){closePanel();startPlace(it.key,null,true);return}if(S.coins<it.price){toast(`${won(it.price-S.coins)} 더 벌어야 해요. 실적을 기록해 보세요`);return}closePanel();startPlace(it.key)})));b.appendChild(g)}})),start||0)}
@@ -414,7 +420,8 @@ function questPanel(){questTick();panel('퀘스트',[{n:'스토리',r:b=>{const 
   ds.forEach(d=>{const ok=d.v>=d.n;const r=row(b,null,(d.got?'🏅 ':ok?'✅ ':'⬜ ')+d.x,`${d.v} / ${d.n}`,d.got?null:ok?'받기':null,()=>{S.d.got.push(d.i);S.tickets=(S.tickets||0)+1;coinS();if(S.d.got.length===3&&!S.d.bonus){S.d.bonus=1;S.tickets++;toast('오늘의 퀘스트 모두 클리어! 보너스 상자')}else toast('깜짝 상자 1개를 받았어요');save();questTick();hud();drawPanel()})});
   b.insertAdjacentHTML('beforeend',`<div class="note">출근 도장 연속 ${S.stamp.streak||0}일 · 7일 연속이면 한정판 확률 상자!</div>`)}}],0)}
 
-$('bGrow').onclick=()=>panel('사무소 확장',[{n:'',r:b=>{b.insertAdjacentHTML('beforeend',`<div class="note">지금 크기 ${S.N}×${S.N}. 넓히면 상담석과 가구를 더 놓을 수 있어요.</div>`);SIZES.forEach(([n,cost,lv])=>{if(n<=S.N)return;const can=S.N===n-1;row(b,null,`${n}×${n} 사무소`,`레벨 ${lv} · ${cost.toLocaleString()} 수임료`,can?'넓히기':null,()=>{if(S.lv<lv){toast(`레벨 ${lv}부터 넓힐 수 있어요`);return}if(S.coins<cost){toast('수임료가 부족해요');return}S.coins-=cost;S.N=n;lvS();buildRoom();rebuildItems();initStaff();centerCam();hud();save();closePanel();toast(`사무소가 ${n}×${n}로 넓어졌어요!`)},false,!can)})}}]);
+function growTab(b){b.insertAdjacentHTML('beforeend',`<div class="note">지금 크기 ${S.N}×${S.N}. 넓히면 상담석과 가구를 더 놓을 수 있어요.</div>`);SIZES.forEach(([n,cost,lv])=>{if(n<=S.N)return;const can=S.N===n-1;row(b,null,`${n}×${n} 사무소`,`레벨 ${lv} · ${cost.toLocaleString()} 수임료`,can?'넓히기':null,()=>{if(S.lv<lv){toast(`레벨 ${lv}부터 넓힐 수 있어요`);return}if(S.coins<cost){toast('수임료가 부족해요');return}S.coins-=cost;S.N=n;lvS();buildRoom();rebuildItems();initStaff();centerCam();hud();save();closePanel();toast(`사무소가 ${n}×${n}로 넓어졌어요!`)},false,!can)})}
+$('bGrow').onclick=()=>wardPanel(PLAYER.id);
 $('bInfo').onclick=()=>ledgerPanel(1);$('fab').onclick=()=>ledgerPanel(0);
 const ymd=t=>{const d=new Date(t);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 let recKind='visit';
@@ -478,7 +485,7 @@ function tap(cx,cy){if(!$('pn').classList.contains('hide'))return;if(VISIT&&MODE
  setRay(cx,cy);
  if(deco){const h=hitItem();if(h){editSel=h.t;editBar()}return}
  const pm=[];people.forEach(p=>p.mesh.traverse(m=>{if(m.isMesh){m.userData.person=p;pm.push(m)}}));const hp=ray.intersectObjects(pm,false)[0];const h=hitItem();
- if(hp&&(!h||hp.distance<=h.d+.05)){const p=hp.object.userData.person;if(p.role==='pest'){shooPest(p);return}if(p.role==='client'){const d=DOC[p.doc];flt(p,p.st==='wait'?`${d.n} 주세요!`:p.st==='consult'?'상담 중이에요':'안녕히 계세요!','#6a4024')}else flt(p,pick(['기일은 제가 챙길게요!','서류함 확인 완료!','오늘도 힘내요!','의뢰인 응대 중이에요','커피 한 잔 하실래요?']),'#6a4024');pop();return}
+ if(hp&&(!h||hp.distance<=h.d+.05)){const p=hp.object.userData.person;if(p.role==='pest'){shooPest(p);return}if(p.role==='client'){const d=DOC[p.doc];flt(p,p.st==='wait'?`${d.n} 주세요!`:p.st==='consult'?'상담 중이에요':'안녕히 계세요!','#6a4024')}else if(p.role==='staff'&&!VISIT){wardPanel(p.id);return}else flt(p,pick(['기일은 제가 챙길게요!','서류함 확인 완료!','오늘도 힘내요!','의뢰인 응대 중이에요','커피 한 잔 하실래요?']),'#6a4024');pop();return}
  if(h){const t=h.t;if(!h.wall&&IK(t).kind==='desk'){if(deskState(t)==='done'){collect(t);return}workPanel(t);return}
   if(!h.wall&&IK(t).kind==='counter'){const l=DOCS.filter(d=>S.stock[d.id]);toast(l.length?'서류함: '+l.slice(0,5).map(d=>`${d.n} ${S.stock[d.id]}`).join(', ')+(l.length>5?` 외 ${l.length-5}종`:''):'서류함이 비었어요. 작업대에서 서면을 만들어요');return}
   if(!h.wall&&IK(t).kind==='seat'&&!seats().some(s=>s.t===t)){toast('테이블 바로 옆 칸에 두어야 상담석이 돼요');return}
@@ -509,6 +516,30 @@ function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;update(dt);
  for(const it of S.items){const o=objs.get(it.id);if(!o)continue;if(o.userData.worker)animChibi(o.userData.worker,TT+it.id,deskState(it)==='work'?'type':'sit');if(o.userData.hop!=null){const k=TT-o.userData.hop;if(k<.4){const s=1+Math.sin(k/.4*Math.PI)*.15;o.scale.set(1/Math.sqrt(s),s,1/Math.sqrt(s))}else{o.scale.set(1,1,1);o.userData.hop=null}}}
  runAnims(TT);if(TOWN&&MODE==='town')TOWN.update(dt,TT);rd.render(scene,cam);drawOverlay(dt);requestAnimationFrame(loop)}
 
+/* ================= 옷장 화면 ================= */
+const RTB=new THREE.WebGLRenderTarget(256,256,{samples:4});RTB.texture.colorSpace=THREE.SRGBColorSpace;const RTBbuf=new Uint8Array(256*256*4);const tcvB=document.createElement('canvas');tcvB.width=tcvB.height=256;const tcxB=tcvB.getContext('2d');
+const LTH={};
+function lookThumb(look,mode,big){const key=JSON.stringify(look)+mode+(big?1:0);if(LTH[key])return LTH[key];const c=chibi(look);c.rotation.y=-.35;thumbS.add(c);
+ const sz=big?256:128,rt=big?RTB:RT,buf=big?RTBbuf:RTbuf,cvx=big?tcxB:tcx,cvv=big?tcvB:tcv;
+ let cy,s;if(mode==='face'){cy=.66;s=.3}else{cy=.42;s=.5}thumbC.left=-s;thumbC.right=s;thumbC.top=s;thumbC.bottom=-s;thumbC.updateProjectionMatrix();thumbC.position.set(0,cy+.3,4);thumbC.lookAt(0,cy,0);
+ const prev=rd.getRenderTarget();rd.setRenderTarget(rt);rd.setClearColor(0x000000,0);rd.clear();rd.render(thumbS,thumbC);rd.readRenderTargetPixels(rt,0,0,sz,sz,buf);rd.setRenderTarget(prev);thumbS.remove(c);freeObj(c);
+ const id=cvx.createImageData(sz,sz);for(let y=0;y<sz;y++)id.data.set(buf.subarray((sz-1-y)*sz*4,(sz-y)*sz*4),y*sz*4);cvx.putImageData(id,0,0);return LTH[key]=cvv.toDataURL()}
+let WT=null;
+const SLOTS=[{id:'hs',n:'헤어',list:()=>WARD.HAIRS,mode:'face'},{id:'hc',n:'염색',list:()=>WARD.COLORS,mode:'face'},{id:'out',n:'옷',list:()=>WARD.OUTFITS,mode:'body'},{id:'hat',n:'모자·머리띠',list:()=>WARD.HATS,mode:'face'},{id:'gl',n:'안경',list:()=>WARD.GLASSES,mode:'face'}];
+function wardPanel(cid,tab){ensureWard();WT={cid:cid||PLAYER.id,try:null};const mine=[PLAYER.id,PLAYER.id==='kyw'?'ljh':'kyw','kyh','shs'];
+ panel('옷장 · 미용실',SLOTS.map(sl=>({n:sl.n,r:b=>{const cur=charLook(WT.cid);const look=WT.try&&WT.try.slot===sl.id?{...cur,[sl.id]:WT.try.id}:cur;
+  const ch=document.createElement('div');ch.className='chips';mine.forEach(c=>{const x=document.createElement('button');x.className=c===WT.cid?'on':'';x.textContent=CHARS[c];x.onclick=()=>{WT.cid=c;WT.try=null;drawPanel()};ch.appendChild(x)});b.appendChild(ch);
+  const pv=document.createElement('div');pv.className='wprev';pv.innerHTML=`<img src="${lookThumb(look,'body',1)}" alt=""><div></div>`;const info=pv.querySelector('div');
+  if(WT.try&&WT.try.slot===sl.id){const it=WARD.BY[WT.try.id];info.innerHTML=`<b>${it.n}</b><small>미리 입어 보는 중 · ${won(it.price)}</small>`;const by=document.createElement('button');by.className='btn';const lk=it.lv>S.lv;by.textContent=lk?`Lv.${it.lv}부터 살 수 있어요`:`사서 입기 · ${won(it.price)}`;if(lk)by.disabled=true;by.onclick=()=>{if(lk)return;if(S.coins<it.price){toast(`${won(it.price-S.coins)} 더 벌어야 해요`);return}S.coins-=it.price;S.ward.own[it.id]=1;equip(WT.cid,sl.id,it.id);WT.try=null;coinS();confetti('새 스타일!');hud();save();drawPanel()};const cn=document.createElement('button');cn.className='btn gray';cn.textContent='벗기';cn.onclick=()=>{WT.try=null;drawPanel()};info.append(by,cn)}
+  else info.innerHTML=`<b>${CHARS[WT.cid]}</b><small>카드를 누르면 바로 입어 볼 수 있어요. 가진 건 눌러서 바로 갈아입어요.</small>`;b.appendChild(pv);
+  const g=document.createElement('div');g.className='grid';
+  if(sl.id==='hat'||sl.id==='gl'){const nc=document.createElement('div');nc.className='cd'+(!cur[sl.id]?' eq':'');nc.innerHTML=`<img alt="" src="${lookThumb({...cur,[sl.id]:null},'face')}"><b>없음</b><small>${!cur[sl.id]?'착용 중':'벗기'}</small>`;nc.onclick=()=>{equip(WT.cid,sl.id,null);drawPanel()};g.appendChild(nc)}
+  sl.list().forEach(it=>{const own=S.ward.own[it.id],lock=it.lv>S.lv&&!own,on=cur[sl.id]===it.id,tr=WT.try&&WT.try.id===it.id;const c=document.createElement('div');c.className='cd'+(on?' eq':'')+(tr?' tr':'')+(lock?' lock':'')+(it.price>=500000?' r3':it.price>=200000?' r2':'');
+   const img=document.createElement('img');img.alt='';c.appendChild(img);c.insertAdjacentHTML('beforeend',`<b>${it.n}</b><small>${on?'착용 중':own?'보유 · 눌러서 입기':lock?`Lv.${it.lv} · 입어 보기만`:won(it.price)}</small>`);
+   const tl={...cur,[sl.id]:it.id};wq.push([img,tl,sl.mode]);setTimeout(pumpW,0);
+   c.onclick=()=>{if(own){equip(WT.cid,sl.id,it.id);WT.try=null}else WT.try={slot:sl.id,id:it.id};pop();drawPanel()};g.appendChild(c)});b.appendChild(g)}})),SLOTS.findIndex(x=>x.id===tab)>0?SLOTS.findIndex(x=>x.id===tab):0)}
+const wq=[];let wBusy=false;async function pumpW(){if(wBusy)return;wBusy=true;while(wq.length){const[img,l,m]=wq.shift();if(!img.isConnected)continue;img.src=lookThumb(l,m);await new Promise(r=>setTimeout(r,0))}wBusy=false}
+function equip(cid,slot,id){S.ward.look[cid]={...charLook(cid),[slot]:id};delete S.ward.look[cid].ward;save();rebuildItems();initStaff();if(cid===PLAYER.id)$('icGrow').src=lookThumb(charLook(PLAYER.id),'face');toast(`${CHARS[cid]} 스타일 변경!`)}
 /* ================= 교대역 마을 ================= */
 function setMode(m){if(m===MODE)return;MODE=m;if(m==='town'){S.vis.town=1;if(deco){deco=false;place=null;editSel=null;makeGhost();$('edit').classList.add('hide');$('bDeco').classList.remove('on')}}
  zoom=1;centerCam();$('bTown').innerHTML=m==='town'?'🏢 사무소':'🚇 교대역';document.body.classList.toggle('town',m==='town');questTick();save();beep(660,.06)}
@@ -543,15 +574,15 @@ function quiz(kind){const B=QUIZ[kind];const qs=[...B.q].sort(()=>Math.random()-
 addEventListener('resize',resize);
 let started=false,TOWN=null;
 async function boot(again){if(!again){$('ltxt').textContent='장부 불러오는 중…';await storeInit();
-  if(VISIT){$('ltxt').textContent=`${PLAYER.name} 변호사님 사무실로 가는 중…`;const sh=await loadShowcase();SHOW=sh;const f=fresh();S=Object.assign(f,sh?{items:sh.items,walls:sh.walls,N:sh.N,lv:sh.lv,tro:sh.tro,served:sh.served}:{},{help:1,ledger:[]});document.body.classList.add('visit');
+  if(VISIT){$('ltxt').textContent=`${PLAYER.name} 변호사님 사무실로 가는 중…`;const sh=await loadShowcase();SHOW=sh;const f=fresh();S=Object.assign(f,sh?{items:sh.items,walls:sh.walls,N:sh.N,lv:sh.lv,tro:sh.tro,served:sh.served,ward:{own:{},look:sh.look||{}}}:{},{help:1,ledger:[]});document.body.classList.add('visit');
    $('vtxt').textContent=sh?`👀 ${PLAYER.name} 변호사님 사무실 · Lv.${sh.lv} · 누적 ${won(sh.perf?sh.perf.fee:0)}`:`${PLAYER.name} 변호사님이 아직 사무실을 공개하지 않았어요 (게임을 한 번 열면 공개돼요)`}}
  if(!again&&!VISIT){const r=await storeLoad();
   if(r){if(r.state){S=r.state;uid=S.uid||uid;S.ledger=r.ledger}else{S.ledger=S.ledger&&S.ledger.length?S.ledger:r.ledger;for(const e of S.ledger)if(!r.ledger.find(x=>x.id===e.id))dbLedger(e);dbFlush()}}
   S.ledger=S.ledger||[];S.tickets=S.tickets||0;$('ltxt').textContent='반포 법률사무소 문 여는 중…';setTimeout(pushShowcase,3000)}
  await ensure([...S.items,...S.walls].map(t=>t.k).concat(['desk','cabinet']));
- ensureQ();if(!TOWN){TOWN=makeTown(THREE,M,labelTex,chibi,animChibi);TOWN.group.position.x=TOWNX;scene.add(TOWN.group)}buildRoom();rebuildItems();initStaff();updateTray();questTick();hud();centerCam();resize();if(again){closePanel();save();return}
- for(const[id,k]of[['icWork','desk'],['icDeco','pottedPlant'],['icBox','chest'],['icQuest','trophy'],['icGrow','bookcaseOpen'],['icInfo','wplaque']]){await ensure([k]);$(id).src=thumbNow(k)}
- $('load').remove();if(!started){started=true;requestAnimationFrame(loop);setInterval(save,10000)}
+ ensureQ();ensureWard();if(!TOWN){TOWN=makeTown(THREE,M,labelTex,chibi,animChibi);TOWN.group.position.x=TOWNX;scene.add(TOWN.group)}buildRoom();rebuildItems();initStaff();updateTray();questTick();hud();centerCam();resize();if(again){closePanel();save();return}
+ for(const[id,k]of[['icWork','desk'],['icDeco','pottedPlant'],['icBox','chest'],['icQuest','trophy'],['icInfo','wplaque']]){await ensure([k]);$(id).src=thumbNow(k)}
+ $('icGrow').src=lookThumb(charLook(PLAYER.id),'face');$('load').remove();if(!started){started=true;requestAnimationFrame(loop);setInterval(save,10000)}
  if(VISIT){const g=$('visitBar');g.classList.remove('hide');$('perfBtn').onclick=perfPanel}if(!S.help){S.help=1;save();panel('아이러브 반포',[{n:'',r:b=>{b.insertAdjacentHTML('beforeend',`<div class="big">${PLAYER.name} 변호사님, 개업 축하해요!</div><div class="note">① 게임 속 돈은 <b>실제 실적</b>으로만 벌어요. 오른쪽 아래 <b>＋ 실적</b>을 눌러 기록하세요.<br>　📞 전화상담 2만 원 · 🤝 방문상담 10만 원 · ✍️ 수임계약 330만 원 (금액은 고칠 수 있어요)<br>② 1만 원마다 경험치 1. 레벨이 오르면 새 서면·물품이 열려요.<br>③ 번 돈으로 물품 300여 종을 사서 사무소를 꾸며요. 동물과 신기한 물건은 눌러 보세요.<br>④ <b>깜짝 상자</b>: 매일 1개 무료, 목표를 이루면 더 받아요. 개업 선물로 3개를 드려요!<br>⑤ 서면 만들기와 동네 의뢰인 응대는 돈 대신 도감과 목표를 채워요.</div><div class="note">한 손가락으로 끌면 화면 이동, 두 손가락으로 벌리면 확대예요.</div>`);const s=document.createElement('button');s.className='btn';s.style.width='100%';s.textContent='시작하기';s.onclick=()=>{closePanel();ledgerPanel(0)};b.appendChild(s)}}])}}
 boot();
 window.__O={get S(){return S},get people(){return people},collect,startProd,scr,TS,cam,get objs(){return objs},ITEMS,ensure,thumbNow,spawnPest,spawnClient,rollBox,giveItem,startPlace,confirmPlace,get place(){return place},tapItem};

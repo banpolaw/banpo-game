@@ -84,7 +84,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
  <button class="db" id="bDeco"><img id="icDeco" alt="">꾸미기</button>
  <button class="db" id="bBox"><img id="icBox" alt="">상자<span class="badge hide" id="bb">무료</span></button>
  <button class="db" id="bQuest"><img id="icQuest" alt="">목표<span class="badge hide" id="qb">!</span></button>
- <button class="db" id="bGrow"><img id="icGrow" alt="">확장</button>
+ <button class="db" id="bGrow"><img id="icGrow" alt="">옷장</button>
  <button class="db" id="bInfo"><img id="icInfo" alt="">장부</button>
 </div>
 <button id="fab" aria-label="실적 기록">＋ 실적</button>
@@ -171,6 +171,11 @@ body.town #fab{display:none}
 #visitBar span{flex:1}#perfBtn{flex:none;background:#ffd36a;color:#6a3a10;border-radius:12px;padding:4px 10px}#visitBar a{flex:none;background:#27aef0;color:#fff;text-decoration:none;border-radius:12px;padding:4px 10px}
 body.visit #qbar,body.visit #fab,body.visit .dock,body.visit #visitBtn,body.visit #bTown{display:none!important}
 body.visit .top .chip:nth-child(3){display:none}
+
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}.chips button{flex:none;padding:3px 12px;border-radius:99px;border:3px solid var(--brown);background:#fbecd6;min-height:34px;white-space:nowrap}.chips button.on{background:var(--mint);color:#fff;border-color:var(--mint2)}
+.wprev{display:flex;gap:10px;align-items:center;background:linear-gradient(#fff6ea,#ffe9d0);border:3px solid #f0dcbc;border-radius:20px;padding:6px 10px;margin-bottom:10px}
+.wprev img{width:130px;height:130px;flex:none}.wprev div{flex:1;display:flex;flex-direction:column;gap:6px}.wprev b{font-weight:400;font-size:18px;color:var(--brown2)}.wprev small{color:#a07a58;font-size:13px}
+.cd.eq{border-color:var(--mint);box-shadow:0 0 0 2px var(--mint)}.cd.tr{border-color:var(--pink);box-shadow:0 0 0 2px var(--pink)}
 </style>
 <div id="pn" class="hide"><div class="card"><div class="ph"><h2 id="pt"></h2><button class="x" id="px" aria-label="닫기">×</button></div><div class="tabs" id="ptabs"></div><div class="pb" id="pbody"></div></div></div>
 
